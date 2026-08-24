@@ -3885,4 +3885,90 @@ describe("getSchedule", () => {
       });
     });
   });
+
+  describe("Outside working hours flag", () => {
+    test("marks slots coming from a date override as outside the event type working hours", async () => {
+      vi.setSystemTime("2024-05-21T00:00:13Z");
+
+      const plus1DateString = "2024-05-22";
+      const plus2DateString = "2024-05-23";
+
+      await createBookingScenario({
+        eventTypes: [
+          {
+            id: 1,
+            slotInterval: 60,
+            length: 60,
+            schedule: {
+              id: 1,
+              name: "Event type schedule with date override",
+              availability: [
+                {
+                  userId: null,
+                  eventTypeId: null,
+                  days: [0, 1, 2, 3, 4, 5, 6],
+                  startTime: new Date("1970-01-01T09:00:00.000Z"),
+                  endTime: new Date("1970-01-01T11:00:00.000Z"),
+                  date: null,
+                },
+                {
+                  userId: null,
+                  eventTypeId: null,
+                  days: [],
+                  startTime: new Date("1970-01-01T14:00:00.000Z"),
+                  endTime: new Date("1970-01-01T16:00:00.000Z"),
+                  date: plus2DateString,
+                },
+              ],
+              timeZone: "UTC",
+            },
+            users: [{ id: 101 }],
+          },
+        ],
+        users: [
+          {
+            ...TestData.users.example,
+            id: 101,
+            schedules: [
+              {
+                id: 2,
+                name: "Full day user schedule",
+                availability: [
+                  {
+                    userId: null,
+                    eventTypeId: null,
+                    days: [0, 1, 2, 3, 4, 5, 6],
+                    startTime: new Date("1970-01-01T00:00:00.000Z"),
+                    endTime: new Date("1970-01-01T23:59:59.999Z"),
+                    date: null,
+                  },
+                ],
+                timeZone: "UTC",
+              },
+            ],
+          },
+        ],
+        bookings: [],
+      });
+
+      const schedule = await availableSlotsService.getAvailableSlots({
+        input: {
+          eventTypeId: 1,
+          eventTypeSlug: "",
+          startTime: `${plus1DateString}T00:00:00.000Z`,
+          endTime: `${plus2DateString}T23:59:59.999Z`,
+          timeZone: "UTC",
+          isTeamEvent: false,
+          orgSlug: null,
+        },
+      });
+
+      const slotsOfOverrideDay = schedule.slots[plus2DateString];
+      const weeklySlot = slotsOfOverrideDay.find((slot) => slot.time.includes("T09:00:00"));
+      const overrideSlot = slotsOfOverrideDay.find((slot) => slot.time.includes("T14:00:00"));
+
+      expect(weeklySlot?.outsideWorkingHours).toBeUndefined();
+      expect(overrideSlot?.outsideWorkingHours).toBe(true);
+    });
+  });
 });

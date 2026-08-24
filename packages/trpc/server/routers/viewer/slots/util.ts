@@ -272,7 +272,10 @@ export class AvailableSlotsService {
    * cause slots from adjacent days to leak into the response.
    */
   private _filterSlotsByRequestedDateRange<
-    T extends Record<string, { time: string; attendees?: number; bookingUid?: string }[]>,
+    T extends Record<
+      string,
+      { time: string; attendees?: number; bookingUid?: string; outsideWorkingHours?: boolean }[]
+    >,
   >({
     slotsMappedToDate,
     startTime,
@@ -1243,6 +1246,27 @@ export class AvailableSlotsService {
         );
     }
 
+    const eventTypeWeeklyRules = (eventType.schedule?.availability ?? eventType.availability ?? []).filter(
+      (rule) => !rule.date
+    );
+    const { dateRanges: workingHoursRanges } = eventTypeWeeklyRules.length
+      ? buildDateRanges({
+          availability: eventTypeWeeklyRules,
+          timeZone: eventType.schedule?.timeZone ?? allUsersAvailability[0]?.timeZone ?? "UTC",
+          dateFrom: startTime,
+          dateTo: endTime,
+          travelSchedules: [],
+        })
+      : { dateRanges: [] };
+
+    // ponytail: weekly rules only. Date overrides and per-host schedules count as extra hours.
+    const isOutsideWorkingHours = (slotStart: dayjs.Dayjs) =>
+      eventTypeWeeklyRules.length > 0 &&
+      !workingHoursRanges.some(
+        (range) =>
+          (slotStart.isAfter(range.start) || slotStart.isSame(range.start)) && slotStart.isBefore(range.end)
+      );
+
     // fr-CA uses YYYY-MM-DD
     const formatter = new Intl.DateTimeFormat("fr-CA", {
       year: "numeric",
@@ -1266,7 +1290,10 @@ export class AvailableSlotsService {
 
       return availableTimeSlots.reduce(
         (
-          r: Record<string, { time: string; attendees?: number; bookingUid?: string }[]>,
+          r: Record<
+            string,
+            { time: string; attendees?: number; bookingUid?: string; outsideWorkingHours?: boolean }[]
+          >,
           { time, ...passThroughProps }
         ) => {
           // This used to be _time.tz(input.timeZone) but Dayjs tz() is slow.
@@ -1284,6 +1311,7 @@ export class AvailableSlotsService {
           r[dateString].push({
             ...passThroughProps,
             time: timeISO,
+            ...(isOutsideWorkingHours(time) && { outsideWorkingHours: true }),
             ...(existingBooking && {
               attendees: existingBooking.attendees,
               bookingUid: existingBooking.uid,

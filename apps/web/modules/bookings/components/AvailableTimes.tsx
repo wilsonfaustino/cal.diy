@@ -183,6 +183,11 @@ const SlotItem = ({
             {computedDateWithUsersTimezone.format(timeFormat)}
           </div>
           {bookingFull && <p className="text-sm">{t("booking_full")}</p>}
+          {slot.outsideWorkingHours && !bookingFull && (
+            <p className="text-attention text-sm" data-testid="outside-working-hours-warning">
+              {t("outside_working_hours")}
+            </p>
+          )}
           {hasTimeSlots && !bookingFull && (
             <p className="flex items-center text-sm">
               <span

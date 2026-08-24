@@ -4,6 +4,7 @@ export type SlotInfo = {
   time: string;
   userIds?: number[];
   away?: boolean;
+  outsideWorkingHours?: boolean;
   fromUser?: IFromUser;
   toUser?: IToUser;
   reason?: string;
